@@ -49,19 +49,57 @@ def best_detection(clip, cls, margin=25):
     return best[1:]
 
 
-def segment(img, box):
-    """SAM 2 mask from a box prompt, cleaned to the main blob with holes filled."""
+def inside_point(img, box, cls):
+    """A point surely on the object: the deepest pixel of YOLO-seg's mask for cls inside the box.
+
+    A box alone is ambiguous when it fills most of the frame (SAM then grabs background too);
+    a positive point says which thing in the box is meant. Falls back to the box centre."""
+    x0, y0, x1, y1 = box
+    centre = [(x0 + x1) // 2, (y0 + y1) // 2]
+    if not cls:
+        return centre
+    from ultralytics import YOLO
+    seg = YOLO("yolo11s-seg.pt")
+    ids = [k for k, v in seg.names.items() if v == cls]
+    if not ids:
+        return centre
+    r = seg(img, classes=ids, verbose=False)[0]
+    if r.masks is None:
+        return centre
+    best, best_overlap = None, 0
+    for m in r.masks.data.cpu().numpy():
+        m = cv2.resize(m.astype(np.uint8), (img.shape[1], img.shape[0]), interpolation=cv2.INTER_NEAREST)
+        overlap = m[y0:y1, x0:x1].sum() / max(m.sum(), 1)
+        if overlap > best_overlap:
+            best, best_overlap = m, overlap
+    if best is None or best_overlap < 0.5:
+        return centre
+    inner = np.zeros_like(best)
+    inner[y0:y1, x0:x1] = best[y0:y1, x0:x1]
+    dist = cv2.distanceTransform(inner, cv2.DIST_L2, 5)
+    y, x = np.unravel_index(np.argmax(dist), dist.shape)
+    return [int(x), int(y)]
+
+
+def segment(img, box, cls=None):
+    """SAM 2 mask from a box + one point on the object, cleaned to the main blob, holes filled."""
     from ultralytics import SAM
     sam = SAM("sam2.1_b.pt")
-    res = sam(img, bboxes=[list(box)], verbose=False)[0]
+    point = inside_point(img, box, cls)
+    res = sam(img, bboxes=[list(box)], points=[point], labels=[1], verbose=False)[0]
     mask = res.masks.data[0].cpu().numpy().astype(np.uint8)
     mask = cv2.resize(mask, (img.shape[1], img.shape[0]), interpolation=cv2.INTER_NEAREST)
     n, lab, stats, _ = cv2.connectedComponentsWithStats(mask)
     if n > 1:
         mask = (lab == 1 + np.argmax(stats[1:, cv2.CC_STAT_AREA])).astype(np.uint8)
-    flood = mask.copy()
-    cv2.floodFill(flood, np.zeros((mask.shape[0] + 2, mask.shape[1] + 2), np.uint8), (0, 0), 1)
-    mask = mask | (1 - flood)                         # fill interior holes
+    # Fill interior holes: background pieces that don't reach the frame edge. (A flood fill
+    # from one corner would also swallow background cut off by an object touching the edge.)
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(1 - mask)
+    H, W = mask.shape
+    for i in range(1, n):
+        x, y, w, h = stats[i, :4]
+        if x > 0 and y > 0 and x + w < W and y + h < H:
+            mask[lab == i] = 1
     x0, y0, x1, y1 = timestamp_box(mask.shape)
     mask[y0:y1, x0:x1] = 0
     return mask
@@ -116,7 +154,7 @@ def main():
     img = preprocess(raw, clip_mode(args.clip))        # IR -> grey + contrast; daylight unchanged
 
     print("==> [2/5] Cutting out with SAM 2")
-    mask = segment(raw, args.box)
+    mask = segment(raw, args.box, cls)
     ys, xs = np.nonzero(mask)
     pad = int(0.08 * max(np.ptp(xs), np.ptp(ys)))
     x0, y0 = max(0, xs.min() - pad), max(0, ys.min() - pad)

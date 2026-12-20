@@ -64,14 +64,16 @@ def fit_front(mesh, alpha):
         return cv2.resize(pad, (128, 128), interpolation=cv2.INTER_NEAREST) > 0
 
     target = norm(alpha > 127)
-    best = None
+    scores = []
     for axes, depth_axis in (([0, 1], 2), ([2, 1], 0)):
         for flip in (False, True):
             sil = norm(silhouette(mesh.vertices, mesh.faces, axes, flip))
             iou = (sil & target).sum() / max((sil | target).sum(), 1)
-            if best is None or iou > best[0]:
-                best = (iou, axes, flip, depth_axis)
-    return best
+            scores.append((iou, axes, flip, depth_axis))
+    # Hunyuan3D-2 puts the input view on +z. Symmetric things (a face, a car seen head-on)
+    # match several directions about equally, so only overrule +z on a clear margin.
+    default, best = scores[0], max(scores, key=lambda t: t[0])
+    return best if best[0] > default[0] + 0.15 else default
 
 
 def project_texture(mesh, rgba, axes, flip):
@@ -108,28 +110,42 @@ def main():
     ap.add_argument("--steps", type=int, default=50)
     ap.add_argument("--octree", type=int, default=256, help="marching-cubes grid (upstream default 384)")
     ap.add_argument("--faces", type=int, default=60000)
+    ap.add_argument("--reuse", action="store_true", help="re-texture out/shape.glb instead of generating")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
-    t0 = time.time()
-    pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
-        "tencent/Hunyuan3D-2", subfolder="hunyuan3d-dit-v2-0", variant="fp16",
-        use_safetensors=True, device=device, dtype=torch.float16)
-    print(f"   loaded on {device} in {time.time() - t0:.0f}s", flush=True)
+    if a.reuse and (out / "shape.glb").exists():
+        mesh = trimesh.load(out / "shape.glb", force="mesh")
+        print(f"   reusing {out / 'shape.glb'}", flush=True)
+    else:
+        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        t0 = time.time()
+        pipe = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
+            "tencent/Hunyuan3D-2", subfolder="hunyuan3d-dit-v2-0", variant="fp16",
+            use_safetensors=True, device=device, dtype=torch.float16)
+        print(f"   loaded on {device} in {time.time() - t0:.0f}s", flush=True)
+        image = Image.open(a.image).convert("RGBA")
+        t0 = time.time()
+        gen = torch.Generator(device="cpu").manual_seed(a.seed)
+        mesh = pipe(image=image, num_inference_steps=a.steps, octree_resolution=a.octree,
+                    num_chunks=20000, generator=gen, output_type="trimesh")[0]
+        print(f"   generated in {time.time() - t0:.0f}s: {len(mesh.vertices):,} verts", flush=True)
+        mesh = FloaterRemover()(mesh)
+        mesh = DegenerateFaceRemover()(mesh)
+        mesh = FaceReducer()(mesh, max_facenum=a.faces)
+        mesh.export(out / "shape.glb")
 
-    image = Image.open(a.image).convert("RGBA")
-    t0 = time.time()
-    gen = torch.Generator(device="cpu").manual_seed(a.seed)
-    mesh = pipe(image=image, num_inference_steps=a.steps, octree_resolution=a.octree,
-                num_chunks=20000, generator=gen, output_type="trimesh")[0]
-    print(f"   generated in {time.time() - t0:.0f}s: {len(mesh.vertices):,} verts", flush=True)
-
-    mesh = FloaterRemover()(mesh)
-    mesh = DegenerateFaceRemover()(mesh)
-    mesh = FaceReducer()(mesh, max_facenum=a.faces)
-    mesh.export(out / "shape.glb")
+    # Keep the main piece only: the generator sometimes adds a detached base plate or
+    # fragments, which would also throw off the silhouette fit below.
+    parts = mesh.split(only_watertight=False)
+    if len(parts) > 1:
+        # Judge by enclosed volume: a base plate has lots of area but almost no volume.
+        vols = np.array([p.convex_hull.volume if len(p.vertices) >= 4 else 0.0 for p in parts])
+        keep = [p for p, v in zip(parts, vols) if v >= 0.2 * vols.max()]
+        dropped = len(parts) - len(keep)
+        mesh = trimesh.util.concatenate(keep)
+        print(f"   dropped {dropped} detached piece(s)", flush=True)
 
     rgba = cv2.imread(a.image, cv2.IMREAD_UNCHANGED)
     iou, axes, flip, depth_axis = fit_front(mesh, rgba[..., 3])

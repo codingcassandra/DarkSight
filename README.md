@@ -44,6 +44,7 @@ python pose.py --clip <clip>            # camera poses (COLMAP)
 python depth.py --clip <clip>           # anchored metric depth
 python object3d.py --clip <clip> --class person   # full 3D object from the best view
 python gallery.py                       # rebuild this list and the gallery page
+                                        # (touch output/<clip>/unpublished to leave a clip out)
 ```
 
 `object3d.py` expects [Hunyuan3D-2](https://github.com/Tencent-Hunyuan/Hunyuan3D-2) in `~/Projects/hunyuan3d`. It runs in its own venv with `transformers<5` and `diffusers<0.36`. TRELLIS.2 is also supported with `--generator trellis`.

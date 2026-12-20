@@ -49,15 +49,15 @@ def collect():
     clips = []
     for d in sorted(OUT.iterdir(), key=lambda p: int("".join(c for c in p.name.split("_")[0] if c.isdigit()) or 0)):
         det = d / "detections" / "summary.json"
-        if " " in d.name or not det.exists():
-            continue
+        if " " in d.name or not det.exists() or (d / "unpublished").exists():
+            continue                      # touch output/<clip>/unpublished to keep a clip off the page
         s = json.loads(det.read_text())
         classes = (s.get("preprocessed") or s["raw"])["classes"]
         objects = []
         for info_p in sorted((d / "objects").glob("*/info.json")):
             o = info_p.parent
-            if not (o / "viewer.html").exists():
-                continue
+            if not (o / "viewer.html").exists() or (o / "unpublished").exists():
+                continue                  # touch .../objects/<name>/unpublished to keep one object off
             info = json.loads(info_p.read_text())
             slug = f"{d.name}-{o.name}"
             dst = DOCS / "objects" / slug
