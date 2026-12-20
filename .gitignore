@@ -1,0 +1,7 @@
+.venv/
+frames/
+output/
+videos/
+__pycache__/
+*.pt
+.DS_Store

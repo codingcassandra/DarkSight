@@ -1,0 +1,20 @@
+{
+  "clip": "clip13_ir",
+  "frame": 795,
+  "class": "person",
+  "size": {
+    "distance_m": 1.437,
+    "height_m": 0.107,
+    "width_m": 0.082,
+    "units_note": "visible extent at the object's median depth; hidden depth is not measured"
+  },
+  "scaled": {
+    "factor": 0.054369564806545416,
+    "dimensions_m_xyz": [
+      0.086,
+      0.107,
+      0.105
+    ]
+  },
+  "seen_surface_pct": 24.5
+}

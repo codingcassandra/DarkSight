@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DarkSight 3D model</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #d8dde3; font: 14px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #panel { position: fixed; top: 14px; left: 14px; background: rgba(20,24,30,.85); border: 1px solid #2a313a; border-radius: 10px; padding: 12px 14px; max-width: 300px; }
+  #panel h1 { font-size: 15px; margin: 0 0 6px; font-weight: 600; }
+  #panel p { margin: 4px 0; color: #9aa4ae; font-size: 12.5px; }
+  #panel label { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+  #panel input[type=range] { flex: 1; }
+  button { margin-top: 10px; background: #2a313a; color: #d8dde3; border: 1px solid #3a434e; border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #343c47; }
+  #scale { position: fixed; bottom: 14px; left: 14px; color: #9aa4ae; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="panel">
+  <h1 id="title"></h1>
+  <p>Drag to orbit · scroll to zoom · shift-drag or right-drag to pan</p>
+  <p>Coloured line: camera path (blue = start, red = end)</p>
+  <label><input type="radio" name="show" id="showMesh" checked> Photo surfaces</label>
+  <label><input type="radio" name="show" id="showPts"> Merged points</label>
+  <label>Point size <input id="size" type="range" min="1" max="8" step="0.5" value="2.5"></label>
+  <label><input id="path" type="checkbox"> Show camera path</label>
+  <label><input id="spin" type="checkbox"> Slow spin</label>
+  <button id="reset">Close-up</button> <button id="whole">Whole scene</button>
+  <p>Arrow keys ← → slide along the scene</p>
+</div>
+<div id="scale"></div>
+<script>
+const DATA = __DATA__;
+function b64(s, T) { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); }
+const pos = b64(DATA.pos, Float32Array), col = b64(DATA.col, Uint8Array), cams = b64(DATA.cams, Float32Array);
+document.getElementById('title').textContent = DATA.title;
+document.getElementById('scale').textContent = `Model about ${(2 * DATA.extent).toFixed(2)} ${DATA.units} across`;
+
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl', { antialias: true });
+function shader(type, src) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; }
+function program(vs, fs) { const p = gl.createProgram(); gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; }
+const prog = program(`
+  attribute vec3 p; attribute vec3 c; uniform mat4 m; uniform float s; varying vec3 vc;
+  void main() { gl_Position = m * vec4(p, 1.0); gl_PointSize = s; vc = c; }`,
+  `precision mediump float; varying vec3 vc; void main() { gl_FragColor = vec4(vc, 1.0); }`);
+
+const texProg = program(`
+  attribute vec3 p; attribute vec2 uv; uniform mat4 m; varying vec2 vuv;
+  void main() { gl_Position = m * vec4(p, 1.0); vuv = uv; }`,
+  `precision mediump float; varying vec2 vuv; uniform sampler2D t; void main() { gl_FragColor = texture2D(t, vuv); }`);
+function buffer(data) { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
+const pBuf = buffer(pos), cBuf = buffer(col);
+// Camera path as a line coloured blue -> red.
+const camCol = new Uint8Array(DATA.ncams * 3);
+for (let i = 0; i < DATA.ncams; i++) { const t = i / Math.max(1, DATA.ncams - 1); camCol.set([255 * t, 80, 255 * (1 - t)], 3 * i); }
+const camP = buffer(cams), camC = buffer(camCol);
+
+const meshes = (DATA.meshes || []).map(M => {
+  const pos = b64(M.pos, Float32Array), uv = b64(M.uv, Float32Array), idx = b64(M.idx, Uint16Array);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  const tex = gl.createTexture(), img = new Image();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([40, 40, 40, 255]));
+  img.onload = () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); };
+  img.src = M.tex;
+  let cx = 0; for (let i = 0; i < pos.length; i += 3) cx += pos[i]; cx /= pos.length / 3;
+  return { p: buffer(pos), uv: buffer(uv), ib, n: idx.length, tex, cx };
+});
+if (!meshes.length) { document.getElementById('showPts').checked = true; }
+const xsorted = meshes.map(m => m.cx).sort((a, b) => a - b);
+// Centre of the surfaces, so views start on the scene rather than the cloud's middle.
+let mc = [0, 0, 0], mn = 0;
+for (const M of DATA.meshes || []) { const p = b64(M.pos, Float32Array); for (let i = 0; i < p.length; i += 3) { mc[0] += p[i]; mc[1] += p[i+1]; mc[2] += p[i+2]; mn++; } }
+if (mn) mc = mc.map(v => v / mn);
+
+// Orbit camera around a target. yaw/pitch 0 = the clip's middle camera view.
+let yaw = 0, pitch = 0, dist = 1.2, target = [0, 0, 0];
+const home = () => { yaw = 0.3; pitch = 0.1; dist = 0.8; target = [...mc]; };
+const whole = () => { yaw = 0.35; pitch = 0.3; dist = DATA.extent * 2.2; target = [...mc]; };
+home();
+function persp(fov, a, n, f) { const t = 1 / Math.tan(fov / 2); return [t / a,0,0,0, 0,t,0,0, 0,0,(f+n)/(n-f),-1, 0,0,2*f*n/(n-f),0]; }
+function mul(a, b) { const r = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) r[j*4+i] += a[k*4+i] * b[j*4+k]; return r; }
+function view() {
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const eye = [target[0] + dist * sy * cp, target[1] + dist * sp, target[2] + dist * cy * cp];
+  const f = [target[0]-eye[0], target[1]-eye[1], target[2]-eye[2]], fl = Math.hypot(...f); f.forEach((v,i)=>f[i]=v/fl);
+  let r = [f[1]*0 - f[2]*1, f[2]*0 - f[0]*0, f[0]*1 - f[1]*0]; const rl = Math.hypot(...r) || 1; r = r.map(v=>v/rl);
+  const u = [r[1]*f[2]-r[2]*f[1], r[2]*f[0]-r[0]*f[2], r[0]*f[1]-r[1]*f[0]];
+  return { m: [r[0],u[0],-f[0],0, r[1],u[1],-f[1],0, r[2],u[2],-f[2],0,
+               -(r[0]*eye[0]+r[1]*eye[1]+r[2]*eye[2]), -(u[0]*eye[0]+u[1]*eye[1]+u[2]*eye[2]), f[0]*eye[0]+f[1]*eye[1]+f[2]*eye[2], 1], r, u };
+}
+
+function draw(attrP, attrC, n, mode, size, mvp) {
+  gl.useProgram(prog);
+  const lp = gl.getAttribLocation(prog, 'p'), lc = gl.getAttribLocation(prog, 'c');
+  gl.bindBuffer(gl.ARRAY_BUFFER, attrP); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, attrC); gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 3, gl.UNSIGNED_BYTE, true, 0, 0);
+  gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'm'), false, mvp);
+  gl.uniform1f(gl.getUniformLocation(prog, 's'), size);
+  gl.drawArrays(mode, 0, n);
+}
+
+const sizeEl = document.getElementById('size'), pathEl = document.getElementById('path'), spinEl = document.getElementById('spin');
+function frame() {
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== canvas.clientWidth * dpr) { canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr; }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.043, 0.051, 0.063, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  if (spinEl.checked) yaw += 0.003;
+  const mvp = mul(persp(0.7, canvas.width / canvas.height, DATA.extent * 0.01, DATA.extent * 50), view().m);
+  if (document.getElementById('showMesh').checked && meshes.length) {
+    gl.useProgram(texProg);
+    const lp = gl.getAttribLocation(texProg, 'p'), lu = gl.getAttribLocation(texProg, 'uv');
+    gl.uniformMatrix4fv(gl.getUniformLocation(texProg, 'm'), false, mvp);
+    for (const M of meshes) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, M.p); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, M.uv); gl.enableVertexAttribArray(lu); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 0, 0);
+      gl.bindTexture(gl.TEXTURE_2D, M.tex); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, M.ib);
+      gl.drawElements(gl.TRIANGLES, M.n, gl.UNSIGNED_SHORT, 0);
+    }
+    gl.disableVertexAttribArray(lu);
+  } else {
+    draw(pBuf, cBuf, DATA.n, gl.POINTS, sizeEl.value * dpr, mvp);
+  }
+  if (pathEl.checked) { draw(camP, camC, DATA.ncams, gl.LINE_STRIP, 1, mvp); draw(camP, camC, DATA.ncams, gl.POINTS, 4 * dpr, mvp); }
+  requestAnimationFrame(frame);
+}
+
+let drag = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => { drag = { x: e.clientX, y: e.clientY, pan: e.shiftKey || e.button === 2 }; });
+window.addEventListener('mouseup', () => drag = null);
+window.addEventListener('mousemove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) {
+    const { r, u } = view(), k = dist * 0.0015;
+    for (let i = 0; i < 3; i++) target[i] += (-dx * r[i] + dy * u[i]) * k;
+  } else {
+    yaw -= dx * 0.005; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.005));
+  }
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); dist *= Math.exp(e.deltaY * 0.001); }, { passive: false });
+document.getElementById('reset').onclick = home;
+document.getElementById('whole').onclick = whole;
+window.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const step = xsorted.length > 1 ? (xsorted[xsorted.length - 1] - xsorted[0]) / (xsorted.length - 1) : 0.15;
+  target[0] += (e.key === 'ArrowRight' ? 1 : -1) * step; e.preventDefault();
+});
+frame();
+</script>
+</body>
+</html>
