@@ -36,7 +36,8 @@ _Classes detected fewer than 3 times are left out here (likely mistakes); the ga
 ## Running it
 
 ```bash
-python -m venv .venv && .venv/bin/pip install -r requirements.txt
+python -m venv .venv && .venv/bin/pip install -r requirements.txt   # once
+source .venv/bin/activate              # every new terminal (not conda's base python)
 python main.py --clip <clip>            # frames + stats       (videos/<clip>.mp4)
 python detect.py --clip <clip>          # objects
 python pose.py --clip <clip>            # camera poses (COLMAP)
