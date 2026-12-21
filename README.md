@@ -10,7 +10,7 @@ It runs on a Mac laptop. No special graphics card is needed.
 1. **Film it.** A night-vision binocular camera records the scene in the dark, using infrared light.
 2. **Cut it into pictures.** The video becomes still frames, two per second. Each frame is turned grey and sharpened.
 3. **Find the objects.** A detector (YOLO) draws a box around everything it recognises. It only knows 80 everyday things, so it calls every figure a "person" and every animal a "horse".
-4. **Name the figures.** The names were added by hand, from clues in each picture. Joseph has a staff. Mary has a veil and praying hands. The kings have crowns and gifts.
+4. **Name the figures.** CLIP, an AI that matches pictures to text, compared the frames to scene descriptions. It picked "a nativity scene". It then matched each figure to role descriptions, like "Joseph with a staff" or "a king holding a gift". It named Mary, Joseph and the king with a jar correctly. It mistook the king with a chest for Joseph, so that name was fixed by hand.
 5. **Pick the best view.** For each figure, the frame where it is biggest and not cut off is chosen.
 6. **Cut out the figure.** SAM (Segment Anything) removes the background. Only the figure is left.
 7. **Measure it.** The lens was measured with a printed checkerboard. COLMAP works out where the camera was. Depth Anything estimates how far away each pixel is. A light switch of known size sets the real scale. So Mary comes out 14 cm tall, about 1.5 m from the camera.

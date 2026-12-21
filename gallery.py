@@ -93,11 +93,12 @@ HOW = [
      "became <b>“person”</b> (151 times), and the ox, donkey and camel became <b>“horse”</b> (43). It also "
      "produced some mistakes, such as “vase” for a robe hem or a tree stump. "
      "<b>The detector cannot tell Joseph from Mary.</b> It only knows “person”."),
-    ("3. Naming the figures", "The names Joseph, Mary and the two kings were <b>given by looking at the "
-     "cutouts</b>, not by the detector. The picks came from the details nativity figures traditionally carry: "
-     "Joseph's staff and plain cloak, Mary's veil and praying hands, and the kings' crowns, turbans and gifts. "
-     "Open a figure's info.json to see the clues used for it. Naming them automatically would need a model "
-     "that matches images against text descriptions (for example CLIP). That is a possible next step."),
+    ("3. Naming the figures", "CLIP, an AI that scores how well a picture matches a sentence, named the scene "
+     "and the figures. It compared 12 frames to 8 scene descriptions and picked <b>“a nativity scene with "
+     "figurines”</b> (43%, next best “a bedroom” at 18%). It then compared each cutout to 10 nativity roles, "
+     "such as “Joseph holding a shepherd's staff” or “a king holding a gift box”. It named Mary (93%), the king "
+     "with a jar (80%) and Joseph (44%) correctly. It mistook the king with a chest for Joseph (70%), with the "
+     "right name second, so <b>that one name was fixed by hand</b>. The scores are in name_figures.py's output."),
     ("4. Picking the best view of each figure", "For each figure, the frame where it is largest and fully inside "
      "the picture is used. The generator needs to see the whole object, and this camera's long telephoto lens "
      "(an 11° view) cuts most figures off at the edges."),
