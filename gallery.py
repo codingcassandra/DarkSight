@@ -94,11 +94,10 @@ HOW = [
      "produced some mistakes, such as “vase” for a robe hem or a tree stump. "
      "<b>The detector cannot tell Joseph from Mary.</b> It only knows “person”."),
     ("3. Naming the figures", "CLIP, an AI that scores how well a picture matches a sentence, named the scene "
-     "and the figures. It compared 12 frames to 8 scene descriptions and picked <b>“a nativity scene with "
+     "and suggested names for the figures. It compared 12 frames to 8 scene descriptions and picked <b>“a nativity scene with "
      "figurines”</b> (43%, next best “a bedroom” at 18%). It then compared each cutout to 10 nativity roles, "
-     "such as “Joseph holding a shepherd's staff” or “a king holding a gift box”. It named Mary (93%), the king "
-     "with a jar (80%) and Joseph (44%) correctly. It mistook the king with a chest for Joseph (70%), with the "
-     "right name second, so <b>that one name was fixed by hand</b>. The scores are in name_figures.py's output."),
+     "such as “Joseph holding a shepherd's staff” or “a king holding a gift box”, to suggest each "
+     "name. The scores are in name_figures.py's output."),
     ("4. Picking the best view of each figure", "For each figure, the frame where it is largest and fully inside "
      "the picture is used. The generator needs to see the whole object, and this camera's long telephoto lens "
      "(an 11° view) cuts most figures off at the edges."),
