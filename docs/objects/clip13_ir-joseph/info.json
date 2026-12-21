@@ -2,6 +2,8 @@
   "clip": "clip13_ir",
   "frame": 795,
   "class": "person",
+  "label": "Joseph",
+  "named_from": "kneeling man with short curly hair, plain hooded cloak and a shepherd's staff, beside Mary",
   "size": {
     "distance_m": 1.437,
     "height_m": 0.107,

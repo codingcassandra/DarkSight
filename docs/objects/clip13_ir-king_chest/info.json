@@ -1,0 +1,22 @@
+{
+  "clip": "clip13_ir",
+  "frame": 555,
+  "class": "person",
+  "label": "King with a chest",
+  "named_from": "crown, long beard, rich embroidered robe, holding out an ornate box (gift)",
+  "size": {
+    "distance_m": 1.504,
+    "height_m": 0.144,
+    "width_m": 0.097,
+    "units_note": "visible extent at the object's median depth; hidden depth is not measured"
+  },
+  "scaled": {
+    "factor": 0.07237311121872911,
+    "dimensions_m_xyz": [
+      0.107,
+      0.144,
+      0.097
+    ]
+  },
+  "seen_surface_pct": 29.2
+}

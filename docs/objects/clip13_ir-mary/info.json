@@ -1,0 +1,22 @@
+{
+  "clip": "clip13_ir",
+  "frame": 1425,
+  "class": "person",
+  "label": "Mary",
+  "named_from": "kneeling woman with a long veil, hands together in prayer, rosary-like beads at the waist",
+  "size": {
+    "distance_m": 1.393,
+    "height_m": 0.144,
+    "width_m": 0.082,
+    "units_note": "visible extent at the object's median depth; hidden depth is not measured"
+  },
+  "scaled": {
+    "factor": 0.07243619611605458,
+    "dimensions_m_xyz": [
+      0.102,
+      0.144,
+      0.071
+    ]
+  },
+  "seen_surface_pct": 37.3
+}

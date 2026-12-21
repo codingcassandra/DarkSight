@@ -1,0 +1,22 @@
+{
+  "clip": "clip13_ir",
+  "frame": 675,
+  "class": "person",
+  "label": "King with a jar",
+  "named_from": "turban with jewelled band, dark beard, kneeling, holding a decorated jar (gift)",
+  "size": {
+    "distance_m": 1.519,
+    "height_m": 0.147,
+    "width_m": 0.085,
+    "units_note": "visible extent at the object's median depth; hidden depth is not measured"
+  },
+  "scaled": {
+    "factor": 0.07397903642473172,
+    "dimensions_m_xyz": [
+      0.084,
+      0.147,
+      0.116
+    ]
+  },
+  "seen_surface_pct": 19.3
+}
